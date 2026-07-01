@@ -1,0 +1,48 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Java 17 einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: ZIP entpacken und APK bauen
+        run: |
+          ZIP=$(ls *.zip 2>/dev/null | head -1)
+          if [ -z "$ZIP" ]; then
+            echo "FEHLER: Keine ZIP-Datei im Repo gefunden."
+            echo "Bitte die Datei KaloRing-Android-Projekt.zip ins Repo hochladen (Add file -> Upload files)."
+            exit 1
+          fi
+          echo "Gefundene ZIP: $ZIP"
+          unzip -q "$ZIP" -d projekt
+          GEFUNDEN=$(find projekt -name settings.gradle.kts | head -1)
+          if [ -z "$GEFUNDEN" ]; then
+            echo "FEHLER: In der ZIP ist kein Android-Projekt (settings.gradle.kts fehlt)."
+            echo "Bitte die unveraenderte KaloRing-Android-Projekt.zip hochladen."
+            exit 1
+          fi
+          DIR=$(dirname "$GEFUNDEN")
+          echo "Baue Projekt in: $DIR"
+          cd "$DIR"
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          mkdir -p "$GITHUB_WORKSPACE/fertig"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/fertig/KaloRing.apk"
+
+      - name: APK hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: KaloRing-APK
+          path: fertig/KaloRing.apk
